@@ -1,0 +1,227 @@
+# Add to your main trading engine
+
+class CommodityTradingModule:
+    """
+    Commodity trading module for your system
+    """
+    
+    def __init__(self):
+        # Import commodity modules
+        from src.ai.strategies.commodity_fno_strategies import (
+            CommodityFNOStrategies, 
+            CommodityStrategyIntegrator
+        )
+        from src.data_sources.commodity_data_fetcher import MCXDataFetcher
+        
+        self.strategy_engine = CommodityFNOStrategies()
+        self.integrator = CommodityStrategyIntegrator()
+        self.data_fetcher = MCXDataFetcher()
+        
+        # Track commodity positions
+        self.commodity_positions = {}
+        self.commodity_performance = {}
+        
+    def scan_commodities(self):
+        """
+        Scan all commodities for trading opportunities
+        """
+        opportunities = []
+        
+        # List of commodities to scan
+        commodities = ["CRUDEOIL", "GOLD", "SILVER", "NATURALGAS", "COPPER"]
+        
+        for commodity in commodities:
+            try:
+                # 1. Fetch commodity data
+                commodity_data = self.data_fetcher.get_live_commodity_data(commodity)
+                if not commodity_data:
+                    continue
+                
+                # 2. Get market context
+                market_context = self._get_commodity_context(commodity)
+                
+                # 3. Analyze for strategies
+                strategies = self.strategy_engine.analyze_commodity(
+                    commodity_data, market_context
+                )
+                
+                if strategies:
+                    # 4. Get best strategy
+                    best_strategy = strategies[0]
+                    
+                    # 5. Create execution payload
+                    payload = self.integrator.process_commodity_signal(
+                        commodity_data, market_context
+                    )
+                    
+                    if payload:
+                        opportunities.append({
+                            "commodity": commodity,
+                            "strategy": best_strategy["name"],
+                            "confidence": best_strategy["confidence"],
+                            "payload": payload
+                        })
+                        
+            except Exception as e:
+                logger.error(f"Error scanning {commodity}: {e}")
+        
+        return opportunities
+    
+    def _get_commodity_context(self, commodity: str) -> Dict:
+        """Get market context for commodity"""
+        # Fetch global prices
+        global_prices = self.data_fetcher.get_global_commodity_prices()
+        
+        # Get inventory data for relevant commodities
+        inventory_data = None
+        if commodity in ["CRUDEOIL", "NATURALGAS"]:
+            inventory_data = self.data_fetcher.get_inventory_data(commodity)
+        
+        # Get correlation data
+        correlations = COMMODITY_CORRELATIONS.get(commodity, {})
+        
+        return {
+            "time": datetime.now(),
+            "global_prices": global_prices,
+            "inventory_data": inventory_data,
+            "correlations": correlations,
+            "dollar_index": global_prices.get("dollar_index", 0),
+            "vix": self._get_vix(),  # Get VIX from your data source
+            "geopolitical_risk": self._get_geopolitical_risk(commodity)
+        }
+    
+    def execute_commodity_trade(self, payload: Dict):
+        """
+        Execute commodity trade
+        """
+        try:
+            commodity = payload.get("commodity_type")
+            action = payload.get("action")
+            
+            logger.info(f"Executing commodity trade: {commodity} - {action}")
+            
+            # Convert to your broker's format
+            broker_order = self._convert_to_broker_format(payload)
+            
+            # Execute through paper broker first
+            from src.ai.intelligence.execution.paper_broker import PaperBroker
+            paper_broker = PaperBroker()
+            
+            result = paper_broker.execute_commodity(broker_order)
+            
+            # Record trade
+            self._record_commodity_trade(payload, result)
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error executing commodity trade: {e}")
+            return {"status": "error", "message": str(e)}
+    
+    def _convert_to_broker_format(self, payload: Dict) -> Dict:
+        """Convert to broker specific format"""
+        # This would be broker-specific
+        return {
+            "exchange": "MCX",
+            "symbol": payload["commodity_type"],
+            "transaction_type": "BUY" if "BUY" in payload["action"] else "SELL",
+            "quantity": payload["position_size"]["suggested_lots"],
+            "order_type": "LIMIT",
+            "product_type": "NRML",  # Normal for commodities
+            "price": 0,  # Market price
+            "trigger_price": 0
+        }
+    
+    def _record_commodity_trade(self, payload: Dict, result: Dict):
+        """Record commodity trade for performance tracking"""
+        commodity = payload["commodity_type"]
+        
+        if commodity not in self.commodity_performance:
+            self.commodity_performance[commodity] = {
+                "trades": 0,
+                "wins": 0,
+                "losses": 0,
+                "total_pnl": 0,
+                "strategies_used": {}
+            }
+        
+        stats = self.commodity_performance[commodity]
+        stats["trades"] += 1
+        
+        strategy = payload["strategy_type"]
+        if strategy not in stats["strategies_used"]:
+            stats["strategies_used"][strategy] = 0
+        stats["strategies_used"][strategy] += 1
+
+# Add to your main scan loop
+def enhance_scan_loop_with_commodities():
+    """
+    Enhance your existing scan loop with commodity scanning
+    """
+    
+    class EnhancedScanLoopWithCommodities:
+        def __init__(self):
+            # Existing initialization
+            self.data_manager = DataManager()
+            self.router = AIRuntimeRouter()
+            self.engine = TradingEngine()
+            
+            # Add commodity module
+            self.commodity_module = CommodityTradingModule()
+            
+            # Schedule commodity scans
+            self.commodity_scan_interval = 300  # 5 minutes
+            self.last_commodity_scan = 0
+        
+        def run(self):
+            """Enhanced run loop"""
+            while True:
+                # Existing equity/options scanning
+                equity_signals = self.scan_equity_markets()
+                
+                # Add commodity scanning at intervals
+                current_time = time.time()
+                if current_time - self.last_commodity_scan > self.commodity_scan_interval:
+                    commodity_opportunities = self.commodity_module.scan_commodities()
+                    
+                    if commodity_opportunities:
+                        self.process_commodity_opportunities(commodity_opportunities)
+                    
+                    self.last_commodity_scan = current_time
+                
+                # Rest of your existing logic...
+        
+        def process_commodity_opportunities(self, opportunities: List):
+            """Process commodity trading opportunities"""
+            for opp in opportunities:
+                # Check if we should take this trade
+                if self._should_take_commodity_trade(opp):
+                    # Execute commodity trade
+                    result = self.commodity_module.execute_commodity_trade(opp["payload"])
+                    
+                    logger.info(
+                        f"Commodity trade executed: {opp['commodity']} | "
+                        f"Strategy: {opp['strategy']} | "
+                        f"Confidence: {opp['confidence']:.1f}%"
+                    )
+        
+        def _should_take_commodity_trade(self, opportunity: Dict) -> bool:
+            """Check if we should take commodity trade"""
+            # Check confidence threshold
+            if opportunity["confidence"] < 60:
+                return False
+            
+            # Check if we already have position in this commodity
+            commodity = opportunity["commodity"]
+            if commodity in self.commodity_module.commodity_positions:
+                return False
+            
+            # Check risk limits
+            position_size = opportunity["payload"]["position_size"]["suggested_lots"]
+            margin_required = opportunity["payload"]["commodity_specific"]["margin_required"]
+            
+            total_margin = position_size * margin_required
+            if total_margin > self.commodity_module.strategy_engine.config["capital"] * 0.1:
+                return False  # Don't risk more than 10% capital in one commodity
+            
+            return True

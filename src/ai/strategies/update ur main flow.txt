@@ -1,0 +1,37 @@
+# In your main trading engine
+
+class EnhancedTradingEngine:
+    def __init__(self):
+        # Existing components
+        self.fusion_engine = FusionEngine()
+        self.risk_manager = RiskManager()
+        self.position_manager = PositionManager()
+        
+        # NEW: Add strategy engine
+        from src.ai.strategies.indian_fno_strategies import IndianFNOStrategies
+        self.strategy_engine = IndianFNOStrategies()
+        
+        # NEW: Add strategy router
+        self.strategy_router = StrategyRouter()
+    
+    def process_signal(self, market_data):
+        """
+        Enhanced processing with strategies
+        """
+        # Step 1: Check if any strategy applies
+        strategies = self.strategy_engine.analyze_market(market_data)
+        
+        if strategies:
+            # Use strategy-based decision
+            best_strategy = strategies[0]
+            
+            # Convert strategy to trade decision
+            trade_decision = self.strategy_router.convert_strategy(best_strategy)
+            
+            # Apply risk management
+            risk_adjusted = self.risk_manager.apply_strategy_risk(trade_decision)
+            
+            return risk_adjusted
+        
+        # Step 2: Fallback to existing AI logic
+        return self._original_ai_logic(market_data)

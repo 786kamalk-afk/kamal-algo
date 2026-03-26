@@ -1,0 +1,13 @@
+🔥 BHAI, PROBLEM SOLVED! EXPIRY FORMAT MIL GAYA!
+Dekho debug output me:
+
+text
+Found expiry column: lExpiryDate
+Sample expiry values: [1459348200, 1459348200, 1461853800]
+Ye UNIX timestamps hain! MATLAB:
+
+1459348200 = 30 March 2016
+
+1461853800 = 28 April 2016
+
+Ab hume correct format use karna hoga:

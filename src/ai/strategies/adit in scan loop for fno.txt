@@ -1,0 +1,85 @@
+# Add this to your existing scan_loop.py
+
+def integrate_strategies_with_scan_loop():
+    """
+    How to integrate strategies with your existing scan loop
+    """
+    
+    # Import the strategy engine
+    from src.ai.strategies.indian_fno_strategies import IndianFNOStrategies, StrategyIntegrator
+    
+    class EnhancedScanLoop:
+        def __init__(self):
+            # Your existing initialization
+            self.data_manager = DataManager()
+            self.router = AIRuntimeRouter()
+            self.engine = TradingEngine()
+            
+            # Add strategy engine
+            self.strategy_engine = IndianFNOStrategies({
+                "capital": 1000000,  # Your capital
+                "risk_per_trade": 1.5,
+                "preferred_instrument": "BANKNIFTY"
+            })
+            
+            self.strategy_integrator = StrategyIntegrator()
+            
+            # Track strategy performance
+            self.strategy_performance = {}
+        
+        def enhanced_scan_iteration(self):
+            """
+            Enhanced scan loop with strategy integration
+            """
+            # 1. Get market data (existing)
+            market_data = self.data_manager.get_live_data()
+            
+            # 2. Run strategy analysis (NEW)
+            strategies = self.strategy_engine.analyze_market(market_data)
+            
+            if strategies:
+                # 3. Select best strategy
+                best_strategy = strategies[0]
+                
+                # 4. Log strategy decision
+                self._log_strategy_decision(best_strategy)
+                
+                # 5. Convert to execution payload
+                execution_payload = self.strategy_integrator.strategy_to_payload(
+                    best_strategy, market_data
+                )
+                
+                # 6. Send to trading engine (existing flow)
+                trade_decision = self.engine.execute_decisions([execution_payload])
+                
+                # 7. Record for performance tracking
+                self._record_strategy_trade(best_strategy['type'], execution_payload)
+                
+                return trade_decision
+            
+            # Fallback to existing AI logic if no strategy matches
+            return self._original_scan_logic(market_data)
+        
+        def _log_strategy_decision(self, strategy: Dict):
+            """Log strategy decisions"""
+            logger.info(
+                f"Strategy Activated: {strategy['name']} | "
+                f"Confidence: {strategy.get('confidence', 0):.1f}% | "
+                f"Action: {strategy['action']}"
+            )
+        
+        def _record_strategy_trade(self, strategy_type: str, payload: Dict):
+            """Record strategy trades for performance analysis"""
+            if strategy_type not in self.strategy_performance:
+                self.strategy_performance[strategy_type] = {
+                    "trades": 0,
+                    "wins": 0,
+                    "losses": 0,
+                    "total_pnl": 0
+                }
+            
+            self.strategy_performance[strategy_type]["trades"] += 1
+        
+        def get_strategy_performance(self):
+            """Get performance metrics for all strategies"""
+            return self.strategy_performance
